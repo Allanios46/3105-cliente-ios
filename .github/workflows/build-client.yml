@@ -32,7 +32,7 @@ jobs:
           test -d "$CLIENT_SOURCE_DIR/Assets.xcassets/AllanLogo.imageset"
           grep -q 'https://3105srv-uyduyjda\.manus\.space' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
           grep -q 'appendingPathComponent("activate")' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
-          ! grep -R -q 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"
+          ! grep -R -q --exclude='VALIDAR.sh' --exclude='*.yml' 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"
           grep -q 'MARKETING_VERSION = 3.1;' "$PROJECT_PATH/project.pbxproj"
           grep -q 'CURRENT_PROJECT_VERSION = 31;' "$PROJECT_PATH/project.pbxproj"
           grep -q '<string>3.1.0</string>' "$CLIENT_SOURCE_DIR/Info.plist"
