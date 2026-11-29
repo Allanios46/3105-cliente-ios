@@ -1,4 +1,4 @@
-name: Build EXTERNAL Allan iOS
+name: Build EXTERNAL Allan iOS 3.1
 
 on:
   workflow_dispatch:
@@ -8,61 +8,39 @@ on:
 jobs:
   build-ipa:
     runs-on: macos-15
-
     steps:
-      - name: Baixar repositório
+      - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Preparar e localizar projeto Xcode
+      - name: Preparar e auditar o projeto CLIENTE
         shell: bash
         run: |
           set -euo pipefail
-
-          SOURCE_ROOT="$RUNNER_TEMP/client-source"
-          rm -rf "$SOURCE_ROOT"
-          mkdir -p "$SOURCE_ROOT"
-
-          # Caso o projeto já esteja descompactado no repositório.
-          PROJECT_PATH=$(find "$GITHUB_WORKSPACE" -type d -name '3105Client.xcodeproj' -print -quit || true)
-
-          # Caso o repositório contenha somente um ZIP, descompacta o ZIP.
-          if [ -z "$PROJECT_PATH" ]; then
-            ZIP_PATH=$(find "$GITHUB_WORKSPACE" -type f -iname '*.zip' -print -quit || true)
-            if [ -z "$ZIP_PATH" ]; then
-              echo "Erro: não encontrei 3105Client.xcodeproj nem arquivo ZIP no repositório."
-              echo "Arquivos presentes no repositório:"
-              find "$GITHUB_WORKSPACE" -maxdepth 4 -print | sed -n '1,200p'
-              exit 1
-            fi
-
-            echo "ZIP encontrado: $ZIP_PATH"
-            unzip -q "$ZIP_PATH" -d "$SOURCE_ROOT"
-            PROJECT_PATH=$(find "$SOURCE_ROOT" -type d -name '3105Client.xcodeproj' -print -quit || true)
+          PROJECT_PATH="$(find . -name '3105Client.xcodeproj' -type d -print -quit || true)"
+          if [[ -z "$PROJECT_PATH" ]]; then
+            ZIP_PATH="$(find . -maxdepth 3 -type f -iname '*.zip' -print -quit || true)"
+            [[ -n "$ZIP_PATH" ]] || { echo 'Erro: projeto Xcode e ZIP não encontrados.'; exit 1; }
+            mkdir -p .client-source
+            unzip -q -o "$ZIP_PATH" -d .client-source
+            PROJECT_PATH="$(find .client-source -name '3105Client.xcodeproj' -type d -print -quit || true)"
           fi
-
-          if [ -z "$PROJECT_PATH" ]; then
-            echo "Erro: o ZIP/repositório não contém 3105Client.xcodeproj."
-            echo "Projetos Xcode encontrados:"
-            find "$GITHUB_WORKSPACE" "$SOURCE_ROOT" -type d -name '*.xcodeproj' -print || true
-            exit 1
-          fi
-
-          echo "Projeto encontrado em: $PROJECT_PATH"
-          # Normaliza o cabeçalho OpenStep do arquivo do projeto. Alguns ZIPs
-          # antigos carregam um cabeçalho corrompido e o Xcode os rejeita.
-          python3 - "$PROJECT_PATH/project.pbxproj" <<'PY'
-          from pathlib import Path
-          import sys
-          project_file = Path(sys.argv[1])
-          text = project_file.read_text(encoding="utf-8")
-          lines = text.splitlines()
-          if not lines or lines[0].strip() != "// !$*UTF8*$!":
-              if lines:
-                  lines[0] = "// !$*UTF8*$!"
-              else:
-                  lines = ["// !$*UTF8*$!", "{"]
-              project_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PY
+          [[ -n "$PROJECT_PATH" ]] || { echo 'Erro: projeto Xcode não encontrado após extração.'; exit 1; }
+          PROJECT_ROOT="$(dirname "$PROJECT_PATH")"
+          CLIENT_SOURCE_DIR="$PROJECT_ROOT/ThreeOneOSFive"
+          test -f "$CLIENT_SOURCE_DIR/ContentView.swift"
+          test -f "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
+          test -d "$CLIENT_SOURCE_DIR/Assets.xcassets/AllanLogo.imageset"
+          grep -q 'https://3105srv-uyduyjda\.manus\.space' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
+          grep -q 'appendingPathComponent("activate")' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
+          ! grep -R -q 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"
+          grep -q 'MARKETING_VERSION = 3.1;' "$PROJECT_PATH/project.pbxproj"
+          grep -q 'CURRENT_PROJECT_VERSION = 31;' "$PROJECT_PATH/project.pbxproj"
+          grep -q '<string>3.1.0</string>' "$CLIENT_SOURCE_DIR/Info.plist"
+          grep -q '<string>31</string>' "$CLIENT_SOURCE_DIR/Info.plist"
+          grep -q 'CLIENTE 3.1' "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift"
+          echo "Projeto auditado: $PROJECT_PATH"
+          echo 'Servidor: https://3105srv-uyduyjda.manus.space'
+          echo 'Versão: 3.1.0 (build 31)'
           echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
 
       - name: Selecionar Xcode
@@ -71,57 +49,38 @@ jobs:
           xcode-version: '16.4'
 
       - name: Compilar arquivo ARCHIVE
-        shell: bash
         run: |
           set -euo pipefail
-          set +e
           xcodebuild \
             -project "$PROJECT_PATH" \
             -scheme '3105' \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS.xcarchive" \
+            -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            ENABLE_ON_DEMAND_RESOURCES=NO \
-            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
-          BUILD_STATUS=${PIPESTATUS[0]}
-          {
-            echo "## Resultado da compilação CLIENTE"
-            echo
-            echo '```text'
-            grep -nEi 'error:|fatal error:|BUILD FAILED|warning:' "$RUNNER_TEMP/xcodebuild.log" | tail -120 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$BUILD_STATUS"
+            archive
 
-      - name: Disponibilizar log resumido do build
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: log-build-client
-          path: |
-            ${{ runner.temp }}/xcodebuild.log
-            ${{ runner.temp }}/*.xcresult
-          if-no-files-found: ignore
-
-      - name: Criar IPA sem assinatura
-        shell: bash
+      - name: Verificar identidade do binário
         run: |
           set -euo pipefail
-          APP_PATH="$RUNNER_TEMP/EXTERNAL-Allan-iOS.xcarchive/Products/Applications/3105.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "Erro: o aplicativo 3105.app não foi gerado."
-            find "$RUNNER_TEMP/EXTERNAL-Allan-iOS.xcarchive" -maxdepth 5 -type d -name '*.app' -print || true
-            exit 1
-          fi
+          APP="$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive/Products/Applications/3105.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx '3.1.0'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx '31'
+          strings "$APP/3105" | grep -q '3105srv-uyduyjda.manus.space'
+
+      - name: Criar IPA sem assinatura
+        run: |
+          set -euo pipefail
           rm -rf Payload
           mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -qry 'EXTERNAL Allan iOS.ipa' Payload
+          cp -R "$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive/Products/Applications/3105.app" Payload/
+          zip -qry 'EXTERNAL Allan iOS v3.1 build 31.ipa' Payload
 
       - name: Disponibilizar IPA para download
         uses: actions/upload-artifact@v4
         with:
-          name: EXTERNAL-Allan-iOS
-          path: 'EXTERNAL Allan iOS.ipa'
+          name: EXTERNAL-Allan-iOS-v3.1-build31
+          path: 'EXTERNAL Allan iOS v3.1 build 31.ipa'
+          if-no-files-found: error
