@@ -68,7 +68,7 @@ jobs:
       - name: Selecionar Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '16.2'
+          xcode-version: '16.4'
 
       - name: Compilar arquivo ARCHIVE
         shell: bash
@@ -83,6 +83,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            ENABLE_ON_DEMAND_RESOURCES=NO \
             archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
           BUILD_STATUS=${PIPESTATUS[0]}
           {
