@@ -15,32 +15,58 @@ jobs:
       - name: Preparar e auditar o projeto CLIENTE
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          fail() { echo "ERRO DE AUDITORIA: $1"; exit 1; }
+          check_file() { [[ -f "$1" ]] || fail "arquivo ausente: $1"; }
+          check_grep() {
+            local pattern="$1" file="$2" label="$3"
+            grep -q "$pattern" "$file" || {
+              echo "Arquivo verificado: $file"
+              echo "Padrão ausente: $pattern"
+              fail "$label"
+            }
+          }
+
           PROJECT_PATH="$(find . -name '3105Client.xcodeproj' -type d -print -quit || true)"
           if [[ -z "$PROJECT_PATH" ]]; then
-            ZIP_PATH="$(find . -maxdepth 3 -type f -iname '*.zip' -print -quit || true)"
-            [[ -n "$ZIP_PATH" ]] || { echo 'Erro: projeto Xcode e ZIP não encontrados.'; exit 1; }
+            ZIP_PATH=""
+            for candidate in \
+              './3105-CLIENTE-AUDIT-V7-DIAGNOSTICO-3.1.zip' \
+              './3105-CLIENTE-AUDIT-V6.zip' \
+              $(find . -maxdepth 3 -type f -iname '*.zip' -print | sort); do
+              if [[ -f "$candidate" ]]; then ZIP_PATH="$candidate"; break; fi
+            done
+            [[ -n "$ZIP_PATH" ]] || fail 'nenhum ZIP do CLIENTE foi encontrado'
+            echo "ZIP selecionado: $ZIP_PATH"
+            rm -rf .client-source
             mkdir -p .client-source
-            unzip -q -o "$ZIP_PATH" -d .client-source
+            unzip -q -o "$ZIP_PATH" -d .client-source || fail 'não foi possível extrair o ZIP'
             PROJECT_PATH="$(find .client-source -name '3105Client.xcodeproj' -type d -print -quit || true)"
           fi
-          [[ -n "$PROJECT_PATH" ]] || { echo 'Erro: projeto Xcode não encontrado após extração.'; exit 1; }
+
+          [[ -n "$PROJECT_PATH" ]] || fail '3105Client.xcodeproj não foi encontrado'
           PROJECT_ROOT="$(dirname "$PROJECT_PATH")"
           CLIENT_SOURCE_DIR="$PROJECT_ROOT/ThreeOneOSFive"
-          test -f "$CLIENT_SOURCE_DIR/ContentView.swift"
-          test -f "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
-          test -d "$CLIENT_SOURCE_DIR/Assets.xcassets/AllanLogo.imageset"
-          grep -q 'https://3105srv-uyduyjda\.manus\.space' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
-          grep -q 'appendingPathComponent("activate")' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
-          ! grep -R -q --exclude='VALIDAR.sh' --exclude='*.yml' 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"
-          grep -q 'MARKETING_VERSION = 3.1;' "$PROJECT_PATH/project.pbxproj"
-          grep -q 'CURRENT_PROJECT_VERSION = 31;' "$PROJECT_PATH/project.pbxproj"
-          grep -q '<string>3.1.0</string>' "$CLIENT_SOURCE_DIR/Info.plist"
-          grep -q '<string>31</string>' "$CLIENT_SOURCE_DIR/Info.plist"
-          grep -q 'CLIENTE 3.1' "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift"
-          echo "Projeto auditado: $PROJECT_PATH"
-          echo 'Servidor: https://3105srv-uyduyjda.manus.space'
-          echo 'Versão: 3.1.0 (build 31)'
+          echo "Projeto selecionado: $PROJECT_PATH"
+
+          check_file "$CLIENT_SOURCE_DIR/ContentView.swift"
+          check_file "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift"
+          check_file "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift"
+          check_file "$CLIENT_SOURCE_DIR/Info.plist"
+          check_file "$PROJECT_PATH/project.pbxproj"
+          [[ -d "$CLIENT_SOURCE_DIR/Assets.xcassets/AllanLogo.imageset" ]] || fail 'logo AllanLogo ausente'
+          check_grep 'https://3105srv-uyduyjda\.manus\.space' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift" 'servidor novo ausente'
+          check_grep 'appendingPathComponent("activate")' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift" 'endpoint de ativação ausente'
+          if grep -R -q --exclude='VALIDAR.sh' --exclude='*.yml' 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"; then
+            fail 'URL do servidor antigo encontrada no código'
+          fi
+          check_grep 'MARKETING_VERSION = 3.1;' "$PROJECT_PATH/project.pbxproj" 'MARKETING_VERSION não é 3.1; este ZIP é antigo'
+          check_grep 'CURRENT_PROJECT_VERSION = 31;' "$PROJECT_PATH/project.pbxproj" 'CURRENT_PROJECT_VERSION não é 31; este ZIP é antigo'
+          check_grep '<string>3.1.0</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist não é 3.1.0; este ZIP é antigo'
+          check_grep '<string>31</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist não é build 31; este ZIP é antigo'
+          check_grep 'CLIENTE 3.1' "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift" 'identificação visual 3.1 ausente'
+
+          echo 'AUDITORIA OK: cliente 3.1.0/build 31 e servidor novo confirmados.'
           echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
 
       - name: Selecionar Xcode
@@ -58,8 +84,7 @@ jobs:
             -sdk iphoneos \
             -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            archive
+            CODE_SIGNING_REQUIRED=NO archive
 
       - name: Verificar identidade do binário
         run: |
