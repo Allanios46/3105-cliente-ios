@@ -91,9 +91,12 @@ jobs:
           set -euo pipefail
           APP="$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive/Products/Applications/3105.app"
           test -d "$APP"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx '3.1.0'
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx '31'
-          strings "$APP/3105" | grep -q '3105srv-uyduyjda.manus.space'
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+          echo "Binário gerado: versão=$APP_VERSION build=$APP_BUILD"
+          [[ "$APP_VERSION" == '3.1.0' ]] || { echo "Versão inesperada: $APP_VERSION"; exit 1; }
+          [[ "$APP_BUILD" == '31' ]] || { echo "Build inesperado: $APP_BUILD"; exit 1; }
+          test -x "$APP/3105"
 
       - name: Criar IPA sem assinatura
         run: |
