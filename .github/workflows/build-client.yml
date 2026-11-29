@@ -48,6 +48,21 @@ jobs:
           fi
 
           echo "Projeto encontrado em: $PROJECT_PATH"
+          # Normaliza o cabeçalho OpenStep do arquivo do projeto. Alguns ZIPs
+          # antigos carregam um cabeçalho corrompido e o Xcode os rejeita.
+          python3 - "$PROJECT_PATH/project.pbxproj" <<'PY'
+          from pathlib import Path
+          import sys
+          project_file = Path(sys.argv[1])
+          text = project_file.read_text(encoding="utf-8")
+          lines = text.splitlines()
+          if not lines or lines[0].strip() != "// !$*UTF8*$!":
+              if lines:
+                  lines[0] = "// !$*UTF8*$!"
+              else:
+                  lines = ["// !$*UTF8*$!", "{"]
+              project_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
           echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
 
       - name: Selecionar Xcode
@@ -59,6 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          set +e
           xcodebuild \
             -project "$PROJECT_PATH" \
             -scheme '3105' \
@@ -67,7 +83,26 @@ jobs:
             -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            archive
+            archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          {
+            echo "## Resultado da compilação CLIENTE"
+            echo
+            echo '```text'
+            grep -nEi 'error:|fatal error:|BUILD FAILED|warning:' "$RUNNER_TEMP/xcodebuild.log" | tail -120 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$BUILD_STATUS"
+
+      - name: Disponibilizar log resumido do build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-build-client
+          path: |
+            ${{ runner.temp }}/xcodebuild.log
+            ${{ runner.temp }}/*.xcresult
+          if-no-files-found: ignore
 
       - name: Criar IPA sem assinatura
         shell: bash
