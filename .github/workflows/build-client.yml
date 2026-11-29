@@ -66,7 +66,7 @@ jobs:
           check_grep '<string>31</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist não é build 31; este ZIP é antigo'
           check_grep 'CLIENTE 3.1' "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift" 'identificação visual 3.1 ausente'
 
-          echo 'AUDITORIA OK: cliente 3.1.0/build 31 e servidor novo confirmados.'
+          echo 'AUDITORIA OK: cliente 3.1/build 31 e servidor novo confirmados.'
           echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
 
       - name: Selecionar Xcode
@@ -94,7 +94,7 @@ jobs:
           APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
           APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
           echo "Binário gerado: versão=$APP_VERSION build=$APP_BUILD"
-          [[ "$APP_VERSION" == '3.1.0' ]] || { echo "Versão inesperada: $APP_VERSION"; exit 1; }
+          [[ "$APP_VERSION" == '3.1' ]] || { echo "Versão inesperada: $APP_VERSION"; exit 1; }
           [[ "$APP_BUILD" == '31' ]] || { echo "Build inesperado: $APP_BUILD"; exit 1; }
           test -x "$APP/3105"
 
