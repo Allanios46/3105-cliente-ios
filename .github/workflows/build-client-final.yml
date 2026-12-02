@@ -1,4 +1,4 @@
-name: Build EXTERNAL Allan iOS 3.1
+name: Build EXTERNAL Allan iOS 27
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
@@ -60,17 +60,17 @@ jobs:
           if grep -R -q --exclude='VALIDAR.sh' --exclude='*.yml' 'allanadmin-aenlcvc2\.manus\.space' "$PROJECT_ROOT"; then
             fail 'URL do servidor antigo encontrada no código'
           fi
-          check_grep 'MARKETING_VERSION = 3.1;' "$PROJECT_PATH/project.pbxproj" 'MARKETING_VERSION não é 3.1; este ZIP é antigo'
-          check_grep 'CURRENT_PROJECT_VERSION = 31;' "$PROJECT_PATH/project.pbxproj" 'CURRENT_PROJECT_VERSION não é 31; este ZIP é antigo'
-          check_grep '<string>3.1.0</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist não é 3.1.0; este ZIP é antigo'
-          check_grep '<string>31</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist não é build 31; este ZIP é antigo'
+          check_grep 'MARKETING_VERSION = 4.0;' "$PROJECT_PATH/project.pbxproj" 'MARKETING_VERSION da variante não é 4.0'
+          check_grep 'CURRENT_PROJECT_VERSION = 40;' "$PROJECT_PATH/project.pbxproj" 'CURRENT_PROJECT_VERSION da variante não é 40'
+          check_grep '<string>4.0.0</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist da variante não é 4.0.0'
+          check_grep '<string>40</string>' "$CLIENT_SOURCE_DIR/Info.plist" 'Info.plist da variante não é build 40'
           check_grep 'Allan iOS External' "$CLIENT_SOURCE_DIR/views/LicenseGateView.swift" 'identificação visual Allan iOS External ausente'
           if find "$PROJECT_ROOT" -type f -name '*.3105' -print -quit | grep -q .; then
             fail 'arquivo .3105 embutido encontrado; a IPA deve baixar os pacotes do servidor'
           fi
           check_grep 'waitUntilReady' "$CLIENT_SOURCE_DIR/helpers/LicenseClient.swift" 'sincronização online sem espera da biblioteca local'
 
-          echo 'AUDITORIA OK: cliente 3.1/build 31 e servidor novo confirmados.'
+          echo 'AUDITORIA OK: cliente iOS 27 4.0/build 40 e servidor novo confirmados.'
           echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
 
       - name: Selecionar Xcode
@@ -86,20 +86,20 @@ jobs:
             -scheme '3105' \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive" \
+            -archivePath "$RUNNER_TEMP/EXTERNAL-Allan-iOS-27-v4.0-build40.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO archive
 
       - name: Verificar identidade do binário
         run: |
           set -euo pipefail
-          APP="$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive/Products/Applications/3105.app"
+          APP="$RUNNER_TEMP/EXTERNAL-Allan-iOS-27-v4.0-build40.xcarchive/Products/Applications/3105.app"
           test -d "$APP"
           APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
           APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
           echo "Binário gerado: versão=$APP_VERSION build=$APP_BUILD"
-          [[ "$APP_VERSION" == '3.1' ]] || { echo "Versão inesperada: $APP_VERSION"; exit 1; }
-          [[ "$APP_BUILD" == '31' ]] || { echo "Build inesperado: $APP_BUILD"; exit 1; }
+          [[ "$APP_VERSION" == '4.0' ]] || { echo "Versão inesperada: $APP_VERSION"; exit 1; }
+          [[ "$APP_BUILD" == '40' ]] || { echo "Build inesperado: $APP_BUILD"; exit 1; }
           test -x "$APP/3105"
 
       - name: Criar IPA sem assinatura
@@ -107,12 +107,12 @@ jobs:
           set -euo pipefail
           rm -rf Payload
           mkdir -p Payload
-          cp -R "$RUNNER_TEMP/EXTERNAL-Allan-iOS-v3.1-build31.xcarchive/Products/Applications/3105.app" Payload/
-          zip -qry 'EXTERNAL Allan iOS v3.1 build 31.ipa' Payload
+          cp -R "$RUNNER_TEMP/EXTERNAL-Allan-iOS-27-v4.0-build40.xcarchive/Products/Applications/3105.app" Payload/
+          zip -qry 'EXTERNAL Allan iOS 27 v4.0 build 40.ipa' Payload
 
       - name: Disponibilizar IPA para download
         uses: actions/upload-artifact@v4
         with:
-          name: EXTERNAL-Allan-iOS-v3.1-build31
-          path: 'EXTERNAL Allan iOS v3.1 build 31.ipa'
+          name: EXTERNAL-Allan-iOS-27-v4.0-build40
+          path: 'EXTERNAL Allan iOS 27 v4.0 build 40.ipa'
           if-no-files-found: error
