@@ -10,6 +10,9 @@ on:
       - 'EXTERNAL-WQFILES-DELIVERY.zip'
       - '.github/workflows/build-external-wqfiles.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build-external:
     runs-on: macos-15-intel
@@ -29,27 +32,41 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ -d "<LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES" ]]; then             PROJECT_DIR="</LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES"
-
-          elif [[ -f "<LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" ]]; then             SOURCE_DIR="</LaTex>(mktemp -d "<LaTex>RUNNER_TEMP/external-source.XXXXXX")"             unzip -q "</LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" -d "<LaTex>SOURCE_DIR"              BUILD_SCRIPT="</LaTex>(find "<LaTex>SOURCE_DIR" -type f -name 'build.sh' -print -quit)"             if [[ -z "</LaTex>BUILD_SCRIPT" ]]; then
-              echo "ERRO: build.sh não foi encontrado dentro do ZIP." >&2
-              exit 1
-            fi
-
-            PROJECT_DIR="<LaTex>(dirname "</LaTex>BUILD_SCRIPT")"
-
+          if [[ -d "$GITHUB_WORKSPACE/EXTERNAL-WQFILES" ]]; then
+            PROJECT_DIR="$GITHUB_WORKSPACE/EXTERNAL-WQFILES"
+          elif [[ -f "$GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" ]]; then
+            SOURCE_DIR="$(mktemp -d "$RUNNER_TEMP/external-source.XXXXXX")"
+            unzip -q "$GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" -d "$SOURCE_DIR"
+            PROJECT_DIR="$SOURCE_DIR/EXTERNAL-WQFILES"
           else
-            echo "ERRO: não encontrei EXTERNAL-WQFILES nem EXTERNAL-WQFILES-DELIVERY.zip na raiz." >&2
+            echo 'ERRO: pasta EXTERNAL-WQFILES ou ZIP EXTERNAL-WQFILES-DELIVERY.zip não encontrado na raiz.' >&2
             exit 1
           fi
 
-          if [[ ! -f "<LaTex>PROJECT_DIR/ExternalPackageInspector.m" ]]; then             echo "ERRO: ExternalPackageInspector.m não foi encontrado em</LaTex>PROJECT_DIR." >&2
+          if [[ ! -f "$PROJECT_DIR/build.sh" ]]; then
+            echo "ERRO: build.sh não foi encontrado em $PROJECT_DIR." >&2
+            exit 1
+          fi
+          if [[ ! -f "$PROJECT_DIR/ExternalPackageInspector.m" ]]; then
+            echo "ERRO: ExternalPackageInspector.m não foi encontrado em $PROJECT_DIR." >&2
             exit 1
           fi
 
-          chmod +x "<LaTex>PROJECT_DIR/build.sh"           cd "</LaTex>PROJECT_DIR"
+          chmod +x "$PROJECT_DIR/build.sh"
+          cd "$PROJECT_DIR"
           ./build.sh
 
-          IPA_PATH="<LaTex>PROJECT_DIR/EXTERNAL-Allan-iOS.ipa"           if [[ ! -f "</LaTex>IPA_PATH" ]]; then
-            echo "ERRO: a compilação terminou, mas a IPA esperada não foi encontrada: <LaTex>IPA_PATH" >&2             exit 1           fi            echo "ipa_path=</LaTex>IPA_PATH" >> "<LaTex>GITHUB_OUTPUT"        - name: Disponibilizar IPA para download         uses: actions/upload-artifact@v4         with:           name: EXTERNAL-WQFiles-iOS           path:</LaTex>{{ steps.compile.outputs.ipa_path }}
+          IPA_PATH="$PROJECT_DIR/EXTERNAL-Allan-iOS.ipa"
+          if [[ ! -f "$IPA_PATH" ]]; then
+            echo "ERRO: a compilação terminou, mas a IPA não foi encontrada em $IPA_PATH." >&2
+            exit 1
+          fi
+
+          echo "ipa_path=$IPA_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Disponibilizar IPA para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: EXTERNAL-WQFiles-iOS
+          path: ${{ steps.compile.outputs.ipa_path }}
           if-no-files-found: error
