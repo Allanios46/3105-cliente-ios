@@ -1,0 +1,55 @@
+name: Build EXTERNAL WQFiles
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'EXTERNAL-WQFILES/**'
+      - 'EXTERNAL-WQFILES-DELIVERY.zip'
+      - '.github/workflows/build-external-wqfiles.yml'
+
+jobs:
+  build-external:
+    runs-on: macos-15-intel
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Selecionar Xcode estável
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Preparar e compilar EXTERNAL
+        id: compile
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -d "<LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES" ]]; then             PROJECT_DIR="</LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES"
+
+          elif [[ -f "<LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" ]]; then             SOURCE_DIR="</LaTex>(mktemp -d "<LaTex>RUNNER_TEMP/external-source.XXXXXX")"             unzip -q "</LaTex>GITHUB_WORKSPACE/EXTERNAL-WQFILES-DELIVERY.zip" -d "<LaTex>SOURCE_DIR"              BUILD_SCRIPT="</LaTex>(find "<LaTex>SOURCE_DIR" -type f -name 'build.sh' -print -quit)"             if [[ -z "</LaTex>BUILD_SCRIPT" ]]; then
+              echo "ERRO: build.sh não foi encontrado dentro do ZIP." >&2
+              exit 1
+            fi
+
+            PROJECT_DIR="<LaTex>(dirname "</LaTex>BUILD_SCRIPT")"
+
+          else
+            echo "ERRO: não encontrei EXTERNAL-WQFILES nem EXTERNAL-WQFILES-DELIVERY.zip na raiz." >&2
+            exit 1
+          fi
+
+          if [[ ! -f "<LaTex>PROJECT_DIR/ExternalPackageInspector.m" ]]; then             echo "ERRO: ExternalPackageInspector.m não foi encontrado em</LaTex>PROJECT_DIR." >&2
+            exit 1
+          fi
+
+          chmod +x "<LaTex>PROJECT_DIR/build.sh"           cd "</LaTex>PROJECT_DIR"
+          ./build.sh
+
+          IPA_PATH="<LaTex>PROJECT_DIR/EXTERNAL-Allan-iOS.ipa"           if [[ ! -f "</LaTex>IPA_PATH" ]]; then
+            echo "ERRO: a compilação terminou, mas a IPA esperada não foi encontrada: <LaTex>IPA_PATH" >&2             exit 1           fi            echo "ipa_path=</LaTex>IPA_PATH" >> "<LaTex>GITHUB_OUTPUT"        - name: Disponibilizar IPA para download         uses: actions/upload-artifact@v4         with:           name: EXTERNAL-WQFiles-iOS           path:</LaTex>{{ steps.compile.outputs.ipa_path }}
+          if-no-files-found: error
