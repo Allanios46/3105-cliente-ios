@@ -54,7 +54,7 @@ jobs:
 
           chmod +x "$PROJECT_DIR/build.sh"
           cd "$PROJECT_DIR"
-          ./build.sh
+          WQFILES_FINAL_IPA="$PROJECT_DIR/EXTERNAL-Allan-iOS.ipa" ./build.sh
 
           IPA_PATH="$PROJECT_DIR/EXTERNAL-Allan-iOS.ipa"
           if [[ ! -f "$IPA_PATH" ]]; then
