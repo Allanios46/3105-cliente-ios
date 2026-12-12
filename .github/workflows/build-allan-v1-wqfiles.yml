@@ -1,0 +1,104 @@
+name: Build Allan iOS V1 WQFiles
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+
+    steps:
+      - name: Baixar arquivos do repositório
+        uses: actions/checkout@v4
+
+      - name: Selecionar Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.2'
+
+      - name: Extrair ZIP e localizar projeto
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          WORK_DIR="$RUNNER_TEMP/allan-wqfiles-source"
+          rm -rf "$WORK_DIR"
+          mkdir -p "$WORK_DIR"
+
+          echo "Arquivos ZIP encontrados no repositório:"
+          mapfile -t ZIPS < <(find . -type f -iname '*.zip' -not -path './.git/*' -print)
+
+          if [ "${#ZIPS[@]}" -eq 0 ]; then
+            echo "ERRO: nenhum arquivo .zip foi encontrado no repositório."
+            echo "Envie o ZIP completo para a raiz do repositório e execute novamente."
+            exit 1
+          fi
+
+          if [ "${#ZIPS[@]}" -gt 1 ]; then
+            echo "ERRO: mais de um ZIP foi encontrado. Deixe somente o ZIP do projeto."
+            printf ' - %s\n' "${ZIPS[@]}"
+            exit 1
+          fi
+
+          ZIP_FILE="${ZIPS[0]}"
+          echo "ZIP selecionado: $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d "$WORK_DIR"
+
+          BUILD_SH="$(find "$WORK_DIR" -type f -name 'build.sh' -print -quit)"
+          if [ -z "$BUILD_SH" ]; then
+            echo "ERRO: build.sh não foi encontrado dentro do ZIP extraído."
+            find "$WORK_DIR" -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$BUILD_SH")"
+          echo "Projeto localizado em: $PROJECT_DIR"
+
+          if [ ! -f "$PROJECT_DIR/build.sh" ]; then
+            echo "ERRO: build.sh inválido."
+            exit 1
+          fi
+
+          if ! find "$PROJECT_DIR" -maxdepth 2 -type f \( -name '*.xcodeproj' -o -name '*.xcworkspace' \) -print -quit | grep -q .; then
+            echo "AVISO: nenhum projeto Xcode foi encontrado até dois níveis dentro do diretório do build.sh."
+          fi
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar IPA
+        shell: bash
+        env:
+          WQFILES_FINAL_IPA: Allan-iOS-V1-WQFiles.ipa
+          WQ_SKIP_PREFLIGHT: '1'
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="${{ steps.locate.outputs.project_dir }}"
+          cd "$PROJECT_DIR"
+          chmod +x build.sh
+          if [ -f tests/run_all_tests.sh ]; then
+            chmod +x tests/run_all_tests.sh
+          fi
+          ./build.sh
+
+      - name: Verificar IPA gerada
+        shell: bash
+        run: |
+          set -euo pipefail
+          IPA="$(find "$RUNNER_TEMP/allan-wqfiles-source" -type f -name 'Allan-iOS-V1-WQFiles.ipa' -print -quit)"
+          if [ -z "$IPA" ]; then
+            echo "ERRO: a compilação terminou sem gerar Allan-iOS-V1-WQFiles.ipa."
+            exit 1
+          fi
+          echo "IPA gerada: $IPA"
+          echo "Tamanho: $(du -h "$IPA" | cut -f1)"
+
+      - name: Enviar IPA como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Allan-iOS-V1-WQFiles
+          path: ${{ runner.temp }}/allan-wqfiles-source/**/Allan-iOS-V1-WQFiles.ipa
+          if-no-files-found: error
+          compression-level: 0
