@@ -29,7 +29,10 @@ jobs:
           mkdir -p "$WORK_DIR"
 
           echo "Arquivos ZIP encontrados no repositório:"
-          mapfile -t ZIPS < <(find . -type f -iname '*.zip' -not -path './.git/*' -print)
+          ZIPS=()
+          while IFS= read -r ZIP_PATH; do
+            ZIPS+=("$ZIP_PATH")
+          done < <(find . -type f -iname '*.zip' -not -path './.git/*' -print)
 
           if [ "${#ZIPS[@]}" -eq 0 ]; then
             echo "ERRO: nenhum arquivo .zip foi encontrado no repositório."
@@ -50,7 +53,8 @@ jobs:
           BUILD_SH="$(find "$WORK_DIR" -type f -name 'build.sh' -print -quit)"
           if [ -z "$BUILD_SH" ]; then
             echo "ERRO: build.sh não foi encontrado dentro do ZIP extraído."
-            find "$WORK_DIR" -maxdepth 4 -type f | sort | head -200
+            find "$WORK_DIR" -maxdepth 4 -type f -print > "$RUNNER_TEMP/allan-wqfiles-files.txt"
+            sed -n '1,200p' "$RUNNER_TEMP/allan-wqfiles-files.txt"
             exit 1
           fi
 
